@@ -249,17 +249,22 @@ def generate_reasoning_feedback(
     # 6. Initialize LLM client only when issues are detected
     active_client = client
     active_model = model_name
-    if active_client is None or active_model is None:
+    if active_client is None:
         try:
             init_client, init_model = get_llm_client(provider_norm)
-            if active_client is None:
-                active_client = init_client
+            active_client = init_client
             if active_model is None:
                 active_model = init_model
         except ValueError:
             raise
         except Exception as e:
             raise RuntimeError(f"Failed to initialize client for provider '{provider_norm}': {e}") from e
+    elif active_model is None:
+        # Client was explicitly provided; use configured model or safe fallback
+        if provider_norm == "gemini":
+            active_model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+        else:
+            active_model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
     # 7. Generate prompts and obtain explanations for each detected issue
     feedbacks: List[StepFeedback] = []
