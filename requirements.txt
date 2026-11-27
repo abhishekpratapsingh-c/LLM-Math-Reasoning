@@ -1,0 +1,17 @@
+# Core Symbolic & Math Reasoning Libraries
+sympy>=1.12
+
+# Interactive Web Application & Visualizations (Phase 5)
+streamlit>=1.30.0
+matplotlib>=3.8.0
+
+# Automated Testing
+pytest>=7.4.0
+
+# Environment & Data Utilities
+python-dotenv>=1.0.0
+datasets>=2.14.0
+
+# Optional Live LLM Providers (Free Tiers: Gemini, Groq)
+google-generativeai>=0.4.0
+groq>=0.4.0
