@@ -701,8 +701,34 @@ def cb_clear_inputs():
 # ------------------------------------------------------------------------------
 # 4. Sidebar Controls & API Configuration
 # ------------------------------------------------------------------------------
+# Self-contained SVG logo data URI (clean, offline-safe, renders without external network requests)
+PYTHON_LOGO_SVG = (
+    "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMTAiIGhlaWdodD0iMTEw"
+    "IiB2aWV3Qm94PSIwLjIxIC0wLjA3NyAxMTAgMTEwIj48bGluZWFyR3JhZGllbnQgaWQ9ImExIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVz"
+    "ZSIgeDE9IjYzLjgxNTkiIHkxPSI1Ni42ODI5IiB4Mj0iMTE4LjQ5MzQiIHkyPSIxLjgyMjUiIGdyYWRpZW50VHJhbnNmb3JtPSJtYXRyaXgoMSAw"
+    "IDAgLTEgLTUzLjI5NzQgNjYuNDMyMSkiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzM4N0VCOCIvPjxzdG9wIG9mZnNldD0iMSIgc3Rv"
+    "cC1jb2xvcj0iIzM2Njk5NCIvPjwvbGluZWFyR3JhZGllbnQ+PHBhdGggZmlsbD0idXJsKCNhMSkiIGQ9Ik01NS4wMjMtMC4wNzdjLTI1Ljk3MSww"
+    "LTI2LjI1LDEwLjA4MS0yNi4yNSwxMi4xNTZjMCwzLjE0OCwwLDEyLjU5NCwwLDEyLjU5NGgyNi43NXYzLjc4MWMwLDAtMjcuODUyLDAtMzcuMzc1"
+    "LDBjLTcuOTQ5LDAtMTcuOTM4LDQuODMzLTE3LjkzOCwyNi4yNWMwLDE5LjY3Myw3Ljc5MiwyNy4yODEsMTUuNjU2LDI3LjI4MWMyLjMzNSwwLDku"
+    "MzQ0LDAsOS4zNDQsMHMwLTkuNzY1LDAtMTMuMTI1YzAtNS40OTEsMi43MjEtMTUuNjU2LDE1LjQwNi0xNS42NTZjMTUuOTEsMCwxOS45NzEsMCwy"
+    "Ni41MzEsMGMzLjkwMiwwLDE0LjkwNi0xLjY5NiwxNC45MDYtMTQuNDA2YzAtMTMuNDUyLDAtMTcuODksMC0yNC4yMTlDODIuMDU0LDExLjQyNiw4"
+    "MS41MTUtMC4wNzcsNTUuMDIzLTAuMDc3ek00MC4yNzMsOC4zOTJjMi42NjIsMCw0LjgxMywyLjE1LDQuODEzLDQuODEzYzAsMi42NjEtMi4xNTEs"
+    "NC44MTMtNC44MTMsNC44MTNzLTQuODEzLTIuMTUxLTQuODEzLTQuODEzQzM1LjQ2LDEwLjU0MiwzNy42MTEsOC4zOTIsNDAuMjczLDguMzkyeiIv"
+    "PjxsaW5lYXJHYWRpZW50IGlkPSJhMiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiIHgxPSI5Ny4wNDQ0IiB5MT0iMjEuNjMyMSIgeDI9"
+    "IjE1NS42NjY1IiB5Mj0iLTM0LjUzMDgiIGdyYWRpZW50VHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgLTEgLTUzLjI5NzQgNjYuNDMyMSkiPjxzdG9w"
+    "IG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGRTA1MiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGQzMzMSIvPjwvbGluZWFyR3Jh"
+    "ZGllbnQ+PHBhdGggZmlsbD0idXJsKCNhMikiIGQ9Ik01NS4zOTcsMTA5LjkyM2MyNS45NTksMCwyNi4yODItMTAuMjcxLDI2LjI4Mi0xMi4xNTZj"
+    "MC0zLjE0OCwwLTEyLjU5NCwwLTEyLjU5NEg1NC44OTd2LTMuNzgxYzAsMCwyOC4wMzIsMCwzNy4zNzUsMGM4LjAwOSwwLDE3LjkzOC00Ljk1NCwx"
+    "Ny45MzgtMjYuMjVjMC0yMy4zMjItMTAuNTM4LTI3LjI4MS0xNS42NTYtMjcuMjgxYy0yLjMzNiwwLTkuMzQ0LDAtOS4zNDQsMHMwLDEwLjIxNiww"
+    "LDEzLjEyNWMwLDUuNDkxLTIuNjMxLDE1LjY1Ni0xNS40MDYsMTUuNjU2Yy0xNS45MSwwLTE5LjQ3NiwwLTI2LjUzMiwwYy0zLjg5MiwwLTE0Ljkw"
+    "NiwxLjg5Ni0xNC45MDYsMTQuNDA2YzAsMTQuNDc1LDAsMTguMjY1LDAsMjQuMjE5QzI4LjM2NiwxMDAuNDk3LDMxLjU2MiwxMDkuOTIzLDU1LjM5"
+    "NywxMDkuOTIzeiBNNzAuMTQ4LDEwMS40NTRjLTIuNjYyLDAtNC44MTMtMi4xNTEtNC44MTMtNC44MTNzMi4xNS00LjgxMyw0LjgxMy00LjgxM2My"
+    "LjY2MSwwLDQuODEzLDIuMTUxLDQuODEzLDQuODEzUzcyLjgwOSwxMDEuNDU0LDcwLjE0OCwxMDEuNDU0eiIvPjwvc3ZnPg=="
+)
+
+
 def render_sidebar():
-    st.sidebar.image("https://upload.wikimedia.org/wikipedia/commons/thumb/c/c3/Python-logo-notext.svg/186px-Python-logo-notext.svg.png", width=46)
+    st.sidebar.image(PYTHON_LOGO_SVG, width=46)
     st.sidebar.title("Problem Explorer & Config")
 
     mode = st.sidebar.radio(
@@ -996,13 +1022,14 @@ def main():
             "(`data/reasoning_eval_dataset.jsonl`) and the 187 common cases audited in Phase 4."
         )
 
+        charts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "charts")
         col_b1, col_b2 = st.columns(2)
         with col_b1:
-            st.image("results/charts/01_four_system_performance_comparison.png", caption="Fig 1: Cross-System Performance Metrics", use_container_width=True)
-            st.image("results/charts/03_confusion_matrices_grid.png", caption="Fig 3: Confusion Matrices Across Systems", use_container_width=True)
+            st.image(os.path.join(charts_dir, "01_four_system_performance_comparison.png"), caption="Fig 1: Cross-System Performance Metrics", use_container_width=True)
+            st.image(os.path.join(charts_dir, "03_confusion_matrices_grid.png"), caption="Fig 3: Confusion Matrices Across Systems", use_container_width=True)
         with col_b2:
-            st.image("results/charts/02_error_category_recall_breakdown.png", caption="Fig 2: Recall Breakdown by Mathematical Error Class", use_container_width=True)
-            st.image("results/charts/04_hybrid_error_contribution_breakdown.png", caption="Fig 4: Neuro-Symbolic Error Contribution Analysis", use_container_width=True)
+            st.image(os.path.join(charts_dir, "02_error_category_recall_breakdown.png"), caption="Fig 2: Recall Breakdown by Mathematical Error Class", use_container_width=True)
+            st.image(os.path.join(charts_dir, "04_hybrid_error_contribution_breakdown.png"), caption="Fig 4: Neuro-Symbolic Error Contribution Analysis", use_container_width=True)
 
         st.markdown("### Common 187-Case Performance Matrix")
         summary_df = {
