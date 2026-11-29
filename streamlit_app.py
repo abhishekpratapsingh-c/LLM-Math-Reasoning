@@ -19,6 +19,7 @@ import sys
 import json
 import re
 import time
+import base64
 from typing import Dict, Any, Optional, List, Tuple
 
 import streamlit as st
@@ -53,7 +54,7 @@ st.markdown("""
     .main-title {
         font-size: 2.2rem;
         font-weight: 800;
-        color: #1e3d59;
+        color: #FFFFFF;
         margin-bottom: 0.2rem;
     }
     .sub-title {
@@ -726,9 +727,23 @@ PYTHON_LOGO_SVG = (
     "LjY2MSwwLDQuODEzLDIuMTUxLDQuODEzLDQuODEzUzcyLjgwOSwxMDEuNDU0LDcwLjE0OCwxMDEuNDU0eiIvPjwvc3ZnPg=="
 )
 
-
 def render_sidebar():
-    st.sidebar.image(PYTHON_LOGO_SVG, width=46)
+
+    # Decode Base64 SVG into actual SVG markup
+    logo_svg = base64.b64decode(
+        PYTHON_LOGO_SVG.split(",", 1)[1]
+    ).decode("utf-8")
+
+    # Render SVG directly
+    st.sidebar.markdown(
+        f"""
+        <div style="margin-bottom: 20px; width: 46px; height: 46px;">
+            {logo_svg}
+        </div>
+        """,
+        unsafe_allow_html=True
+    )
+
     st.sidebar.title("Problem Explorer & Config")
 
     mode = st.sidebar.radio(
@@ -789,7 +804,7 @@ def render_sidebar():
         st.sidebar.markdown("**Custom Problem Mode**")
         st.sidebar.caption("Type your mathematical problem or equation in Box 1. Click 'Auto-Solve & Verify' to generate step-by-step reasoning and run SymPy proofs.")
         st.sidebar.button(
-            "🧹 Clear Fields for New Problem",
+            "Clear Fields for New Problem",
             on_click=cb_clear_inputs,
             use_container_width=True
         )
@@ -841,9 +856,9 @@ def main():
     st.markdown('<div class="sub-title">Automated step-by-step mathematical reasoning verification combining SymPy formal proofs and LLM semantic understanding.</div>', unsafe_allow_html=True)
 
     tab_verify, tab_benchmarks, tab_about = st.tabs([
-        "🔍 Step-by-Step Verification",
-        "📊 Benchmark & Experimental Results",
-        "ℹ️ System Architecture & Theory"
+        "Step-by-Step Verification",
+        "Benchmark & Experimental Results",
+        "System Architecture & Theory"
     ])
 
     with tab_verify:
@@ -856,7 +871,7 @@ def main():
         col_input, col_trace = st.columns([1, 1])
 
         with col_input:
-            st.subheader("1. Problem Statement (Obj 34)")
+            st.subheader("1. Problem Statement")
             st.text_area(
                 "Math Problem Prompt:",
                 height=130,
@@ -867,7 +882,7 @@ def main():
             btn_gen_col1, btn_gen_col2 = st.columns([1.3, 1])
             with btn_gen_col1:
                 st.button(
-                    "✨ Auto-Generate Solution Steps",
+                    "Auto-Generate Solution Steps",
                     on_click=cb_auto_generate,
                     args=(provider_choice,),
                     use_container_width=True,
@@ -875,13 +890,13 @@ def main():
                 )
             with btn_gen_col2:
                 st.button(
-                    "🧹 Clear Prompt",
+                    "Clear Prompt",
                     on_click=cb_clear_inputs,
                     use_container_width=True
                 )
 
         with col_trace:
-            st.subheader("2. Solution Reasoning Trace (Obj 35)")
+            st.subheader("2. Solution Reasoning Trace")
             st.text_area(
                 "Multi-Step Reasoning (with Step N headers):",
                 height=200,
@@ -897,7 +912,7 @@ def main():
         btn_col1, btn_col2, btn_col3 = st.columns([1.5, 1.2, 1])
         with btn_col1:
             st.button(
-                "🚀 Auto-Solve & Verify (1-Click)",
+                "Auto-Solve & Verify",
                 on_click=cb_auto_solve_verify,
                 args=(provider_choice,),
                 type="primary",
@@ -906,7 +921,7 @@ def main():
             )
         with btn_col2:
             st.button(
-                "🔍 Verify Reasoning Steps",
+                "Verify Reasoning Steps",
                 on_click=cb_verify,
                 args=(provider_choice,),
                 use_container_width=True,
@@ -914,7 +929,7 @@ def main():
             )
         with btn_col3:
             st.button(
-                "⚠️ Inject Error Demo",
+                "Inject Error Demo",
                 on_click=cb_inject_arithmetic_error,
                 use_container_width=True,
                 help="Injects a deliberate arithmetic slip into Box 2 to see SymPy catch it!"
@@ -927,7 +942,7 @@ def main():
             reasoning_text = st.session_state.get("trace_area", "")
 
             st.markdown("---")
-            st.subheader("3. Verification Summary & Step Breakdown (Obj 36 & 37)")
+            st.subheader("3. Verification Summary & Step Breakdown")
 
             # Metric Cards
             m1, m2, m3, m4, m5 = st.columns(5)
