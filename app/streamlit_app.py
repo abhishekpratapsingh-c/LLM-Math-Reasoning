@@ -155,7 +155,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-
 # ------------------------------------------------------------------------------
 # 1. Dataset & Benchmark Loader (All 200 Cases)
 # ------------------------------------------------------------------------------
@@ -882,7 +881,7 @@ def render_sidebar():
 def main():
     provider_choice = render_sidebar()
 
-    st.markdown('<div class="main-title">📐 Neuro-Symbolic Mathematical Reasoning Verifier</div>', unsafe_allow_html=True)
+    st.markdown('<h2 class="main-title">📐 Neuro-Symbolic Mathematical Reasoning Verifier</h2>', unsafe_allow_html=True)
     st.markdown('<div class="sub-title">Automated step-by-step mathematical reasoning verification combining SymPy formal proofs and LLM semantic understanding.</div>', unsafe_allow_html=True)
 
     tab_verify, tab_benchmarks, tab_about = st.tabs([
