@@ -6,9 +6,16 @@ import time
 import pandas as pd
 from dotenv import load_dotenv
 
-# Ensure current directory is accessible for local module imports
-sys.path.append(os.path.dirname(os.path.abspath(__file__)))
-from evaluate import extract_ground_truth, extract_model_answer, compare_answers
+# Ensure project root, src, and benchmarks are accessible for imports
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+for d in (PROJECT_ROOT, os.path.join(PROJECT_ROOT, "src"), os.path.join(PROJECT_ROOT, "benchmarks")):
+    if d not in sys.path and os.path.isdir(d):
+        sys.path.insert(0, d)
+
+try:
+    from benchmarks.evaluate import extract_ground_truth, extract_model_answer, compare_answers
+except ImportError:
+    from evaluate import extract_ground_truth, extract_model_answer, compare_answers
 
 
 # Prompt templates for Phase 1 experiments (preserved exactly)

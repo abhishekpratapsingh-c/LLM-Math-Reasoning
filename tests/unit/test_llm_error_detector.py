@@ -56,8 +56,9 @@ class TestLLMErrorDetector(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
         cls.dataset_path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
+            cls.project_root,
             "data",
             "reasoning_eval_dataset.jsonl",
         )
@@ -398,8 +399,9 @@ class TestLLMErrorDetector(unittest.TestCase):
             "symbolic_solver.py",
         ]
         for mod in phase_modules:
-            mod_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), mod)
-            self.assertTrue(os.path.exists(mod_path), f"Module {mod} must exist")
+            found = any(os.path.exists(os.path.join(self.project_root, "src", "math_reasoning", sub, mod)) 
+                        for sub in ["symbolic", "detectors", "pipeline", "feedback"])
+            self.assertTrue(found, f"Module {mod} must exist in src/math_reasoning/")
 
     def test_12_audit_fix1_strict_classification_and_step_validation(self):
         """

@@ -26,7 +26,8 @@ class TestStreamlitApp(unittest.TestCase):
             "03_confusion_matrices_grid.png",
             "04_hybrid_error_contribution_breakdown.png",
         ]
-        charts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "charts")
+        project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+        charts_dir = os.path.join(project_root, "results", "charts")
         for c in expected_charts:
             p = os.path.join(charts_dir, c)
             self.assertTrue(os.path.exists(p), f"Missing chart file: {p}")

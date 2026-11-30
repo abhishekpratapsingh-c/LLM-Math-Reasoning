@@ -50,8 +50,9 @@ class TestLLMImprovedDetector(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        cls.project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
         cls.dataset_path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
+            cls.project_root,
             "data",
             "reasoning_eval_dataset.jsonl",
         )

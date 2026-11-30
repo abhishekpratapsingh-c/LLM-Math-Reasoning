@@ -1006,5 +1006,6 @@ def export_dataset(output_path: str) -> None:
 
 
 if __name__ == "__main__":
-    out_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "reasoning_eval_dataset.jsonl")
+    project_root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    out_file = os.path.join(project_root, "data", "reasoning_eval_dataset.jsonl")
     export_dataset(out_file)

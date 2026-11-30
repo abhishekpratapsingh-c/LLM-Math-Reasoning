@@ -27,34 +27,64 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 # Ensure project root is in sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
-from step_structurer import (
-    StructuredReasoning,
-    StructuredStep,
-    StructuredExpression,
-    structure_reasoning_steps,
-)
-from step_verifier import (
-    VerifiedReasoning,
-    VerifiedStep,
-    VerifiedExpression,
-    verify_structured_reasoning,
-)
-from step_transition_verifier import (
-    StepTransition,
-    TransitionVerificationResult,
-    verify_step_transitions,
-)
-from reasoning_error_detector import (
-    DetectedIssue,
-    StepErrorReport,
-    ReasoningErrorReport,
-    detect_reasoning_errors,
-)
-from reasoning_feedback import (
-    StepFeedback,
-    ReasoningFeedbackResult,
-)
+try:
+    from math_reasoning.pipeline.step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from math_reasoning.pipeline.step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from math_reasoning.pipeline.step_verifier import (
+        VerifiedReasoning,
+        VerifiedStep,
+        VerifiedExpression,
+        verify_structured_reasoning,
+    )
+    from math_reasoning.symbolic.step_transition_verifier import (
+        StepTransition,
+        TransitionVerificationResult,
+        verify_step_transitions,
+    )
+    from math_reasoning.detectors.reasoning_error_detector import (
+        DetectedIssue,
+        StepErrorReport,
+        ReasoningErrorReport,
+        detect_reasoning_errors,
+    )
+    from math_reasoning.feedback.reasoning_feedback import (
+        StepFeedback,
+        ReasoningFeedbackResult,
+    )
+except ImportError:
+    from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from step_verifier import (
+        VerifiedReasoning,
+        VerifiedStep,
+        VerifiedExpression,
+        verify_structured_reasoning,
+    )
+    from step_transition_verifier import (
+        StepTransition,
+        TransitionVerificationResult,
+        verify_step_transitions,
+    )
+    from reasoning_error_detector import (
+        DetectedIssue,
+        StepErrorReport,
+        ReasoningErrorReport,
+        detect_reasoning_errors,
+    )
+    from reasoning_feedback import (
+        StepFeedback,
+        ReasoningFeedbackResult,
+    )
 
 
 # ==============================================================================
@@ -497,7 +527,7 @@ def generate_verification_report(
 
     # Resolve structured reasoning
     sr: Optional[StructuredReasoning] = None
-    if isinstance(structured_reasoning, StructuredReasoning):
+    if isinstance(structured_reasoning, StructuredReasoning) or type(structured_reasoning).__name__ == "StructuredReasoning":
         sr = structured_reasoning
     elif isinstance(structured_reasoning, str):
         sr = structure_reasoning_steps(structured_reasoning)
@@ -509,21 +539,21 @@ def generate_verification_report(
 
     # Resolve verified reasoning
     vr: Optional[VerifiedReasoning] = None
-    if isinstance(verified_reasoning, VerifiedReasoning):
+    if isinstance(verified_reasoning, VerifiedReasoning) or type(verified_reasoning).__name__ == "VerifiedReasoning":
         vr = verified_reasoning
     elif sr is not None and sr.steps:
         vr = verify_structured_reasoning(sr)
 
     # Resolve transition verification
     tr: Optional[TransitionVerificationResult] = None
-    if isinstance(transition_verification, TransitionVerificationResult):
+    if isinstance(transition_verification, TransitionVerificationResult) or type(transition_verification).__name__ == "TransitionVerificationResult":
         tr = transition_verification
     elif sr is not None and sr.steps:
         tr = verify_step_transitions(sr, vr)
 
     # Resolve consolidated error report
     er: Optional[ReasoningErrorReport] = None
-    if isinstance(error_report, ReasoningErrorReport):
+    if isinstance(error_report, ReasoningErrorReport) or type(error_report).__name__ == "ReasoningErrorReport":
         er = error_report
     elif sr is not None and sr.steps:
         er = detect_reasoning_errors(sr, vr, tr)

@@ -321,6 +321,63 @@ class TestStepStructurer(unittest.TestCase):
         # Final answer check
         self.assertEqual(res.final_answer, "150")
 
+    def test_numbered_indexed_labels_with_calculations(self):
+        """Test numbered/indexed labels like 'Cost 1 = 4 * 15 = 60' and 'Cost 2 = 6 * 10 = 60'."""
+        text = (
+            "Step 1: Calculate cost of first group Cost 1 = 4 * 15 = 60\n"
+            "Step 2: Calculate cost of second group Cost 2 = 6 * 10 = 60\n"
+            "Step 3: Calculate total revenue Total = 60 + 60 = 120\n"
+            "Final Answer: 120"
+        )
+        res = structure_reasoning_steps(text)
+        self.assertEqual(res.status, "success")
+        self.assertEqual(len(res.steps), 3)
+
+        # Step 1: Cost 1 = 4 * 15 = 60
+        s1 = res.steps[0]
+        self.assertEqual(len(s1.expressions), 2)
+        self.assertEqual(s1.expressions[0].expression_type, "labeled_equality")
+        self.assertEqual(s1.expressions[0].label, "Cost 1")
+        self.assertEqual(s1.expressions[0].rhs_normalized, "4 * 15")
+        self.assertEqual(s1.expressions[1].expression_type, "arithmetic_equality")
+        self.assertEqual(s1.expressions[1].lhs_normalized, "4 * 15")
+        self.assertEqual(s1.expressions[1].rhs_normalized, "60")
+
+        # Step 2: Cost 2 = 6 * 10 = 60
+        s2 = res.steps[1]
+        self.assertEqual(len(s2.expressions), 2)
+        self.assertEqual(s2.expressions[0].expression_type, "labeled_equality")
+        self.assertEqual(s2.expressions[0].label, "Cost 2")
+        self.assertEqual(s2.expressions[0].rhs_normalized, "6 * 10")
+        self.assertEqual(s2.expressions[1].expression_type, "arithmetic_equality")
+        self.assertEqual(s2.expressions[1].lhs_normalized, "6 * 10")
+        self.assertEqual(s2.expressions[1].rhs_normalized, "60")
+
+        # Step 3: Total = 60 + 60 = 120
+        s3 = res.steps[2]
+        self.assertEqual(len(s3.expressions), 2)
+        self.assertEqual(s3.expressions[0].expression_type, "labeled_equality")
+        self.assertEqual(s3.expressions[0].label, "Total")
+        self.assertEqual(s3.expressions[0].rhs_normalized, "60 + 60")
+        self.assertEqual(s3.expressions[1].expression_type, "arithmetic_equality")
+        self.assertEqual(s3.expressions[1].lhs_normalized, "60 + 60")
+        self.assertEqual(s3.expressions[1].rhs_normalized, "120")
+
+    def test_colon_delimited_labels(self):
+        """Test colon-delimited labels like 'Cost 1: 4 * 15 = 60'."""
+        text = (
+            "Step 1: First item\n"
+            "Cost 1: 4 * 15 = 60\n"
+            "Final Answer: 60"
+        )
+        res = structure_reasoning_steps(text)
+        s1 = res.steps[0]
+        self.assertEqual(len(s1.expressions), 2)
+        self.assertEqual(s1.expressions[0].expression_type, "labeled_equality")
+        self.assertEqual(s1.expressions[0].label, "Cost 1")
+        self.assertEqual(s1.expressions[1].expression_type, "arithmetic_equality")
+        self.assertEqual(s1.expressions[1].normalized_equation, "4 * 15 = 60")
+
 
 if __name__ == "__main__":
     unittest.main()

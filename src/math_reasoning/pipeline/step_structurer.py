@@ -21,9 +21,14 @@ from typing import List, Optional, Dict, Any, Union
 # Ensure project root is in sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
-from equation_extractor import _preprocess_text, _clean_token, _strip_units
-from symbolic_verifier import _clean_side
+try:
+    from math_reasoning.pipeline.step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from math_reasoning.symbolic.equation_extractor import _preprocess_text, _clean_token, _strip_units
+    from math_reasoning.symbolic.symbolic_verifier import _clean_side
+except ImportError:
+    from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from equation_extractor import _preprocess_text, _clean_token, _strip_units
+    from symbolic_verifier import _clean_side
 
 
 @dataclass
@@ -120,6 +125,87 @@ def _is_single_identifier(text: str) -> bool:
     return bool(re.match(r"^[a-zA-Z_]\w*$", s))
 
 
+def _is_quantity_with_units(s: str) -> bool:
+    """Checks if a string is a numeric quantity followed by units, e.g. '15 meters', '$40', '5 kg'."""
+    return bool(re.match(r"^[$\u20b9€£¥]?\s*\d+(?:\.\d+)?\s*[a-zA-Z]+(?:/[a-zA-Z]+)?$", s.strip()))
+
+
+def _is_label_candidate(s: str) -> bool:
+    """
+    Determines whether an LHS candidate represents a natural-language or indexed label
+    (e.g. 'Cost 1', 'Cost of notebooks', 'Group 2', 'Total', 'Item A', 'Calculate ... Cost 1')
+    rather than a mathematical calculation or equation side.
+    """
+    clean = s.strip()
+    if not clean:
+        return False
+    # A label must start with an alphabetic character or underscore
+    if not re.match(r"^[a-zA-Z_]", clean):
+        return False
+    # If it contains explicit arithmetic operators, it is a calculation/equation
+    if re.search(r"[+*^×÷/%]", clean) or re.search(r"(?<=\d)\s*-\s*|(?<=\w)\s*-\s*(?=\d)", clean):
+        return False
+    # If it contains parentheses with math operators
+    if "(" in clean and ")" in clean and re.search(r"[+\-*/^×÷]", clean):
+        return False
+    # Pure numeric constant (e.g. '60', '120') is arithmetic, not a label
+    if re.match(r"^-?\d+(?:\.\d+)?$", clean):
+        return False
+    # Number with units (e.g. '15 meters') is a quantity, not a label
+    if _is_quantity_with_units(clean):
+        return False
+    return True
+
+
+def _extract_label_identifier(s: str) -> str:
+    """
+    Extracts the cleanest label identifier from a descriptive or indexed label clause.
+    e.g. 'Calculate cost of first group Cost 1' -> 'Cost 1'
+    e.g. 'Calculate total revenue Total' -> 'Total'
+    e.g. 'Cost of notebooks' -> 'Cost of notebooks'
+    e.g. 'Cost 1' -> 'Cost 1'
+    """
+    clean = s.strip()
+    # Strip leading step prefixes e.g. 'Step 1:', '1)', '1.'
+    clean = re.sub(r"^(?:step\s*\d+\s*[:.)-]?|\d+[\).]\s*)\s*", "", clean, flags=re.IGNORECASE).strip()
+    # Strip leading narrative verbs e.g. 'Calculate the', 'Compute', 'Find the'
+    clean_no_verb = re.sub(r"^(?:calculate|compute|find|determine|evaluate|solve\s+for|get)\s+(?:the\s+)?", "", clean, flags=re.IGNORECASE).strip()
+    # If already a clean identifier or indexed identifier e.g. 'Cost 1', 'Total', 'Item 2', 'x'
+    if re.match(r"^[a-zA-Z_]\w*(?:\s+\d+)?$", clean_no_verb):
+        return clean_no_verb
+    # If narrative prefix is followed by a capitalized identifier / indexed identifier e.g. 'cost of first group Cost 1'
+    m = re.search(r"\b([A-Z][a-zA-Z_]*(?:\s+\d+)?)$", clean_no_verb)
+    if m and len(clean_no_verb) > len(m.group(1)):
+        prefix = clean_no_verb[:m.start()].strip()
+        if re.search(r"\b(?:calculate|compute|find|determine|evaluate|total|cost|revenue|group|item|step|first|second|third)\b", prefix, re.IGNORECASE):
+            return m.group(1)
+    return clean_no_verb if clean_no_verb else clean
+
+
+def _normalize_clause_colons(clause: str) -> str:
+    """
+    Normalizes clauses containing colons before an equation, e.g.:
+    'Cost of notebooks: 3 * 40 = 120' -> 'Cost of notebooks = 3 * 40 = 120'
+    'Cost 1: 4 * 15 = 60' -> 'Cost 1 = 4 * 15 = 60'
+    'Total: 120 + 30 = 150' -> 'Total = 120 + 30 = 150'
+    while preserving step headers like 'Step 1: 3 * 40 = 120'.
+    """
+    s = clause.strip()
+    step_m = re.match(r"^(?:step\s*\d+\s*[:.)-]?|\d+[\).]\s*)\s*", s, flags=re.IGNORECASE)
+    prefix = ""
+    rest = s
+    if step_m:
+        prefix = s[:step_m.end()]
+        rest = s[step_m.end():]
+    label_colon_m = re.match(r"^([a-zA-Z_][\w\s]*?):\s*([^:=]+=.+)$", rest)
+    if label_colon_m:
+        label = label_colon_m.group(1).strip()
+        eq = label_colon_m.group(2).strip()
+        if not re.search(r"[+\-*/^×÷]", label):
+            return f"{prefix}{label} = {eq}"
+    return s
+
+
 def _clean_token_preserving_math(token: str) -> str:
     """Strips markdown bold, italics, backticks, leading bullets from edges while preserving math operators like '**'."""
     t = token.strip()
@@ -156,14 +242,56 @@ def _clean_math_expression(raw_expr: str) -> str:
     return cleaned
 
 
+def _split_line_into_clauses(line: str) -> List[str]:
+    """
+    Splits a textual step line into independent mathematical clauses when multiple
+    statements/equations are concatenated with sentence punctuation or conjunctions.
+    e.g. '2*x + 5 = 15. This gives 2*x = 10.' -> ['2*x + 5 = 15', 'This gives 2*x = 10']
+    e.g. 'l = 15 meters and w = 7 meters' -> ['l = 15 meters', 'w = 7 meters']
+    e.g. '3*x = 12, so x = 4' -> ['3*x = 12', 'x = 4']
+    e.g. 'x = 5, y = 10' -> ['x = 5', 'y = 10']
+    """
+    line_clean = line.strip()
+    if not line_clean:
+        return []
+
+    # 1. Split on sentence boundaries where a period is followed by capital letter/word/digit
+    sentences = re.split(r'(?<=\w|\d)\.\s+(?=[A-Za-z0-9])', line_clean)
+    clauses = []
+
+    # Pattern matching conjunctions between separate equations
+    conj_pattern = (
+        r'(?:[,;]\s*(?:so|then|where|which\s+gives?|which\s+means?|to\s+get|yielding)\s+'
+        r'|;\s*'
+        r'|,\s*(?=(?:[a-zA-Z_]\w*\s+){0,2}[a-zA-Z_]\w*\s*=)'
+        r'|\b\s+and\s+(?=(?:[a-zA-Z_]\w*\s+){0,3}[a-zA-Z_]\w*\s*=))'
+    )
+
+    for s in sentences:
+        s_clean = s.strip()
+        if "=" in s_clean:
+            # Check if this sentence has multiple equal signs separated by conjunctions or commas
+            sub_clauses = re.split(conj_pattern, s_clean, flags=re.IGNORECASE)
+            for sc in sub_clauses:
+                sc_clean = sc.strip().rstrip('.')
+                if sc_clean:
+                    clauses.append(sc_clean)
+        else:
+            clauses.append(s_clean)
+
+    return clauses
+
+
 def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExpression]:
     """
     Parses an equality clause (e.g. 'Cost = 3 * 40 = 120') into structured expressions.
     Decomposes chained equalities into adjacent pairwise relationships.
     """
     expressions: List[StructuredExpression] = []
+    # Normalize colons that introduce equations (e.g. 'Cost 1: 4 * 15 = 60' -> 'Cost 1 = 4 * 15 = 60')
+    normalized_clause = _normalize_clause_colons(clause)
     # Split on '='
-    parts = clause.split("=")
+    parts = normalized_clause.split("=")
     if len(parts) < 2:
         return expressions
 
@@ -177,19 +305,34 @@ def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExp
 
         # Remove leading conjunctions or step headings from LHS (e.g. 'Step 1:', 'So', 'Therefore', 'Let')
         cand_lhs = re.sub(r"^(?:step\s*\d+\s*[:.)-]?|let|so|then|and|therefore|we\s+have)\s+", "", cand_lhs, flags=re.IGNORECASE).strip()
+        # Clean narrative phrasing prefixes that introduce a mathematical term
+        # e.g. "Dividing by 2 yields x" -> "x", "Divide both sides by 2 to get x" -> "x", "Subtract 5 to get 2*x" -> "2*x"
+        cand_lhs = re.sub(r"^.*?\b(?:yields?|to\s+get|we\s+get|gives?|obtains?|we\s+obtain|which\s+gives?|which\s+means?|simplifies\s+to|so|then|therefore|we\s+have|this\s+gives)\s+", "", cand_lhs, flags=re.IGNORECASE).strip()
+        # Strip trailing parenthetical comments from RHS (e.g. '5 (since y = 10)' -> '5')
+        cand_rhs = re.sub(r"\s*\([^)]*\)$", "", cand_rhs).strip()
         pair_raw_text = f"{raw_lhs} = {raw_rhs}"
 
         # 1. Check if both sides are purely natural-language text (no digits on either side)
         has_digit_lhs = bool(re.search(r"\d", cand_lhs))
         has_digit_rhs = bool(re.search(r"\d", cand_rhs))
 
-        # Check if LHS is a single identifier (e.g. 'x', 'total', 'Rate')
+        # Check if LHS is a single identifier, an indexed/descriptive label, or a mathematical expression
         if _is_single_identifier(cand_lhs):
             norm_lhs = cand_lhs
             lhs_is_ast = True
+            is_lhs_label = True
+            clean_label = cand_lhs
+        elif _is_label_candidate(cand_lhs):
+            # Descriptive or indexed label (e.g. 'Cost 1', 'Cost of notebooks', 'Item 2', 'Total revenue')
+            clean_label = _extract_label_identifier(cand_lhs)
+            norm_lhs = None
+            lhs_is_ast = False
+            is_lhs_label = True
         else:
             norm_lhs = _clean_math_expression(cand_lhs)
             lhs_is_ast = _check_ast_validity(norm_lhs)
+            is_lhs_label = False
+            clean_label = None
 
         norm_rhs = _clean_math_expression(cand_rhs)
         rhs_is_ast = _check_ast_validity(norm_rhs)
@@ -217,7 +360,7 @@ def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExp
         # Case B: LHS is not valid AST
         if not lhs_is_ast:
             # Check if cand_lhs was an attempted arithmetic expression that failed parsing (e.g. "3 * (40 +")
-            if re.search(r"[+\-*/^×÷()]", cand_lhs):
+            if re.search(r"[+\-*/^×÷()]", cand_lhs) and not is_lhs_label:
                 expressions.append(
                     StructuredExpression(
                         step_number=step_num,
@@ -237,6 +380,7 @@ def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExp
                 continue
 
             # Otherwise, LHS is a descriptive natural-language label like "Cost of notebooks" or "Total cost"
+            target_label = clean_label if clean_label else cand_lhs
             if rhs_is_ast:
                 expressions.append(
                     StructuredExpression(
@@ -247,10 +391,10 @@ def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExp
                         rhs_raw=raw_rhs,
                         lhs_normalized=None,
                         rhs_normalized=norm_rhs,
-                        normalized_equation=f"{cand_lhs} = {norm_rhs}",
+                        normalized_equation=f"{target_label} = {norm_rhs}",
                         is_equality=True,
                         is_valid_syntax=True,
-                        label=cand_lhs,
+                        label=target_label,
                         unsupported_reason="LHS is a multi-word natural-language label; RHS is valid mathematical expression.",
                     )
                 )
@@ -267,7 +411,7 @@ def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExp
                         normalized_equation=None,
                         is_equality=True,
                         is_valid_syntax=False,
-                        label=cand_lhs,
+                        label=target_label,
                         unsupported_reason="Neither LHS nor RHS could be parsed as valid mathematical syntax.",
                     )
                 )
@@ -418,7 +562,7 @@ def structure_reasoning_steps(extracted_reasoning: Union[ExtractedReasoning, str
     elif isinstance(extracted_reasoning, dict):
         raw_resp = extracted_reasoning.get("raw_response", "")
         er = extract_reasoning_steps(raw_resp)
-    elif isinstance(extracted_reasoning, ExtractedReasoning):
+    elif isinstance(extracted_reasoning, ExtractedReasoning) or type(extracted_reasoning).__name__ == "ExtractedReasoning":
         er = extracted_reasoning
     else:
         return StructuredReasoning(
@@ -465,15 +609,16 @@ def structure_reasoning_steps(extracted_reasoning: Union[ExtractedReasoning, str
             if re.match(r"^\s*(?:#{1,6}\s*)?(?:\*\*|\*|__)?\s*Step\s+\d+", line_str, re.IGNORECASE) and "=" not in line_str:
                 continue
 
-            if "=" in line_str:
-                # Equality detected: parse into pairwise expressions
-                eqs = _structure_equality_clause(step.step_number, line_str)
-                step_expressions.extend(eqs)
-            else:
-                # Check for standalone arithmetic expression
-                standalone = _detect_standalone_expression(step.step_number, line_str)
-                if standalone:
-                    step_expressions.append(standalone)
+            # Split line into mathematical clauses if multiple equations exist
+            clauses = _split_line_into_clauses(line_str)
+            for clause in clauses:
+                if "=" in clause:
+                    eqs = _structure_equality_clause(step.step_number, clause)
+                    step_expressions.extend(eqs)
+                else:
+                    standalone = _detect_standalone_expression(step.step_number, clause)
+                    if standalone:
+                        step_expressions.append(standalone)
 
         total_expr_count += len(step_expressions)
         unsupported_expr_count += sum(1 for e in step_expressions if e.expression_type in ("unsupported", "natural_language_formula"))

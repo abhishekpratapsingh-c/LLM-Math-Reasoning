@@ -35,7 +35,7 @@ import sys
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 # Paths
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 DATASET_PATH = os.path.join(BASE_DIR, "data", "reasoning_eval_dataset.jsonl")
 RESULTS_DIR = os.path.join(BASE_DIR, "results")
 LLM_BASELINE_PATH = os.path.join(RESULTS_DIR, "llm_baseline_predictions.jsonl")

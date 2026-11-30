@@ -437,6 +437,43 @@ class TestReasoningErrorDetector(unittest.TestCase):
         self.assertEqual(report_multi.total_definite_errors, 2)
         self.assertEqual(report_multi.flagged_error_steps, [1, 2])
 
+    # --------------------------------------------------------------------------
+    # 17. Numbered Labels & Indexed Entities (e.g. Cost 1, Cost 2)
+    # --------------------------------------------------------------------------
+    def test_numbered_labels_sound_reasoning(self):
+        """Verify that steps with numbered labels like 'Cost 1 = 4 * 15 = 60' are verified sound with 0 false positives."""
+        text = (
+            "Step 1: Calculate cost of first group Cost 1 = 4 * 15 = 60\n"
+            "Step 2: Calculate cost of second group Cost 2 = 6 * 10 = 60\n"
+            "Step 3: Calculate total revenue Total = 60 + 60 = 120\n"
+            "Final Answer: 120"
+        )
+        report = detect_reasoning_errors(text)
+        self.assertEqual(report.status, "correct")
+        self.assertEqual(report.total_definite_errors, 0)
+        self.assertEqual(report.total_potential_issues, 0)
+        self.assertEqual(report.flagged_error_steps, [])
+        for sr in report.step_reports:
+            definite = [i for i in sr.issues if i.is_definite_error]
+            self.assertEqual(len(definite), 0)
+
+    def test_numbered_labels_with_actual_arithmetic_error(self):
+        """Verify that genuine arithmetic mistakes with numbered labels (e.g. 4 * 15 = 65) are flagged."""
+        text = (
+            "Step 1: Calculate cost of first group Cost 1 = 4 * 15 = 65\n"
+            "Step 2: Calculate cost of second group Cost 2 = 6 * 10 = 60\n"
+            "Step 3: Calculate total revenue Total = 60 + 60 = 120\n"
+            "Final Answer: 120"
+        )
+        report = detect_reasoning_errors(text)
+        self.assertEqual(report.status, "has_errors")
+        self.assertEqual(report.total_definite_errors, 1)
+        self.assertEqual(report.flagged_error_steps, [1])
+        err_step1 = [i for i in report.step_reports[0].issues if i.is_definite_error][0]
+        self.assertEqual(err_step1.error_category, "incorrect_assertion")
+        self.assertIn("4 * 15 = 60", err_step1.explanation)
+        self.assertIn("65", err_step1.explanation)
+
 
 if __name__ == "__main__":
     unittest.main()

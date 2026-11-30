@@ -26,7 +26,8 @@ plt.rcParams["axes.linewidth"] = 0.8
 plt.rcParams["grid.color"] = "#eeeeee"
 plt.rcParams["grid.linestyle"] = "--"
 
-CHARTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "charts")
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+CHARTS_DIR = os.path.join(PROJECT_ROOT, "results", "charts")
 os.makedirs(CHARTS_DIR, exist_ok=True)
 
 

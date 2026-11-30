@@ -36,8 +36,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from llm_error_detector import detect_reasoning_error_llm, LLMErrorDetection
 
 
-DEFAULT_DATASET_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "reasoning_eval_dataset.jsonl")
-DEFAULT_RESULTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+DEFAULT_DATASET_PATH = os.path.join(PROJECT_ROOT, "data", "reasoning_eval_dataset.jsonl")
+DEFAULT_RESULTS_DIR = os.path.join(PROJECT_ROOT, "results")
 DEFAULT_PREDICTIONS_PATH = os.path.join(DEFAULT_RESULTS_DIR, "llm_baseline_predictions.jsonl")
 DEFAULT_METRICS_PATH = os.path.join(DEFAULT_RESULTS_DIR, "llm_baseline_metrics.json")
 DEFAULT_REPORT_PATH = os.path.join(DEFAULT_RESULTS_DIR, "llm_baseline_report.md")

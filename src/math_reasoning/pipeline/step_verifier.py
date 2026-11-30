@@ -23,15 +23,26 @@ from typing import List, Optional, Dict, Any, Union
 # Ensure project root is in sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from step_extractor import ExtractedReasoning, extract_reasoning_steps
-from step_structurer import (
-    StructuredReasoning,
-    StructuredStep,
-    StructuredExpression,
-    structure_reasoning_steps,
-)
-from symbolic_verifier import verify_equation, VerificationResult
-from symbolic_solver import simplify_expression, solve_equation, SimplifyResult, SolveResult
+try:
+    from math_reasoning.pipeline.step_extractor import ExtractedReasoning, extract_reasoning_steps
+    from math_reasoning.pipeline.step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from math_reasoning.symbolic.symbolic_verifier import verify_equation, VerificationResult
+    from math_reasoning.symbolic.symbolic_solver import simplify_expression, solve_equation, SimplifyResult, SolveResult
+except ImportError:
+    from step_extractor import ExtractedReasoning, extract_reasoning_steps
+    from step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from symbolic_verifier import verify_equation, VerificationResult
+    from symbolic_solver import simplify_expression, solve_equation, SimplifyResult, SolveResult
 
 
 @dataclass
@@ -349,10 +360,10 @@ def verify_structured_reasoning(
         statuses ('verified', 'incorrect', 'unsupported', 'invalid'), and calculated values.
     """
     # 1. Ensure input is a StructuredReasoning instance
-    if not isinstance(structured_reasoning, StructuredReasoning):
-        sr = structure_reasoning_steps(structured_reasoning)
-    else:
+    if isinstance(structured_reasoning, StructuredReasoning) or type(structured_reasoning).__name__ == "StructuredReasoning":
         sr = structured_reasoning
+    else:
+        sr = structure_reasoning_steps(structured_reasoning)
 
     if sr.status in ("empty_response", "no_steps_found"):
         return VerifiedReasoning(

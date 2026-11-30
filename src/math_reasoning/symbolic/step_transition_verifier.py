@@ -27,29 +27,54 @@ import sympy
 # Ensure project root is in sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
-from step_structurer import (
-    StructuredReasoning,
-    StructuredStep,
-    StructuredExpression,
-    structure_reasoning_steps,
-)
-from step_verifier import (
-    VerifiedReasoning,
-    VerifiedStep,
-    VerifiedExpression,
-    verify_structured_reasoning,
-)
-from symbolic_solver import (
-    _parse_expression_with_denominators,
-    _compute_domain_restrictions,
-    _parse_expression_safely,
-    solve_equation,
-    simplify_expression,
-    SolveResult,
-    SimplifyResult,
-)
-from symbolic_verifier import verify_equation, VerificationResult
+try:
+    from math_reasoning.pipeline.step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from math_reasoning.pipeline.step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from math_reasoning.pipeline.step_verifier import (
+        VerifiedReasoning,
+        VerifiedStep,
+        VerifiedExpression,
+        verify_structured_reasoning,
+    )
+    from math_reasoning.symbolic.symbolic_solver import (
+        _parse_expression_with_denominators,
+        _compute_domain_restrictions,
+        _parse_expression_safely,
+        solve_equation,
+        simplify_expression,
+        SolveResult,
+        SimplifyResult,
+    )
+    from math_reasoning.symbolic.symbolic_verifier import verify_equation, VerificationResult
+except ImportError:
+    from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from step_verifier import (
+        VerifiedReasoning,
+        VerifiedStep,
+        VerifiedExpression,
+        verify_structured_reasoning,
+    )
+    from symbolic_solver import (
+        _parse_expression_with_denominators,
+        _compute_domain_restrictions,
+        _parse_expression_safely,
+        solve_equation,
+        simplify_expression,
+        SolveResult,
+        SimplifyResult,
+    )
+    from symbolic_verifier import verify_equation, VerificationResult
 
 
 # ==============================================================================
@@ -652,10 +677,10 @@ def verify_step_transitions(
         'unsupported', 'empty'), counts, and individual transition assessments.
     """
     # 1. Standardize structured reasoning input
-    if not isinstance(structured_reasoning, StructuredReasoning):
-        sr = structure_reasoning_steps(structured_reasoning)
-    else:
+    if isinstance(structured_reasoning, StructuredReasoning) or type(structured_reasoning).__name__ == "StructuredReasoning":
         sr = structured_reasoning
+    else:
+        sr = structure_reasoning_steps(structured_reasoning)
 
     if sr.status in ("empty_response", "no_steps_found"):
         return TransitionVerificationResult(
@@ -669,10 +694,10 @@ def verify_step_transitions(
         )
 
     # 2. Standardize verified reasoning input
-    if verified_reasoning is None or not isinstance(verified_reasoning, VerifiedReasoning):
-        vr = verify_structured_reasoning(sr)
-    else:
+    if verified_reasoning is not None and (isinstance(verified_reasoning, VerifiedReasoning) or type(verified_reasoning).__name__ == "VerifiedReasoning"):
         vr = verified_reasoning
+    else:
+        vr = verify_structured_reasoning(sr)
 
     # 3. Collect ordered sequence of expressions across steps
     ordered_expressions: List[Tuple[Union[VerifiedExpression, StructuredExpression], int]] = []

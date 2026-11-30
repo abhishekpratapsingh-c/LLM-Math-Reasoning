@@ -33,24 +33,44 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 # Ensure project root is in sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
-from step_structurer import (
-    StructuredReasoning,
-    StructuredStep,
-    StructuredExpression,
-    structure_reasoning_steps,
-)
-from step_verifier import (
-    VerifiedReasoning,
-    VerifiedStep,
-    VerifiedExpression,
-    verify_structured_reasoning,
-)
-from step_transition_verifier import (
-    StepTransition,
-    TransitionVerificationResult,
-    verify_step_transitions,
-)
+try:
+    from math_reasoning.pipeline.step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from math_reasoning.pipeline.step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from math_reasoning.pipeline.step_verifier import (
+        VerifiedReasoning,
+        VerifiedStep,
+        VerifiedExpression,
+        verify_structured_reasoning,
+    )
+    from math_reasoning.symbolic.step_transition_verifier import (
+        StepTransition,
+        TransitionVerificationResult,
+        verify_step_transitions,
+    )
+except ImportError:
+    from step_extractor import ExtractedReasoning, ReasoningStep, extract_reasoning_steps
+    from step_structurer import (
+        StructuredReasoning,
+        StructuredStep,
+        StructuredExpression,
+        structure_reasoning_steps,
+    )
+    from step_verifier import (
+        VerifiedReasoning,
+        VerifiedStep,
+        VerifiedExpression,
+        verify_structured_reasoning,
+    )
+    from step_transition_verifier import (
+        StepTransition,
+        TransitionVerificationResult,
+        verify_step_transitions,
+    )
 
 
 # ==============================================================================
@@ -374,10 +394,10 @@ def detect_reasoning_errors(
         unsupported statements, and individual expression assessments.
     """
     # 1. Standardize structured reasoning
-    if not isinstance(structured_reasoning, StructuredReasoning):
-        sr = structure_reasoning_steps(structured_reasoning)
-    else:
+    if isinstance(structured_reasoning, StructuredReasoning) or type(structured_reasoning).__name__ == "StructuredReasoning":
         sr = structured_reasoning
+    else:
+        sr = structure_reasoning_steps(structured_reasoning)
 
     if sr.status in ("empty_response", "no_steps_found"):
         return ReasoningErrorReport(
@@ -395,16 +415,16 @@ def detect_reasoning_errors(
         )
 
     # 2. Standardize verified reasoning
-    if verified_reasoning is None or not isinstance(verified_reasoning, VerifiedReasoning):
-        vr = verify_structured_reasoning(sr)
-    else:
+    if verified_reasoning is not None and (isinstance(verified_reasoning, VerifiedReasoning) or type(verified_reasoning).__name__ == "VerifiedReasoning"):
         vr = verified_reasoning
+    else:
+        vr = verify_structured_reasoning(sr)
 
     # 3. Standardize transition verification
-    if transition_verification is None or not isinstance(transition_verification, TransitionVerificationResult):
-        tr = verify_step_transitions(sr, vr)
-    else:
+    if transition_verification is not None and (isinstance(transition_verification, TransitionVerificationResult) or type(transition_verification).__name__ == "TransitionVerificationResult"):
         tr = transition_verification
+    else:
+        tr = verify_step_transitions(sr, vr)
 
     # 4. Map incoming transitions to expressions
     # Flatten expressions across steps to associate each expression with its incoming transition
