@@ -82,7 +82,7 @@ st.set_page_config(
 st.markdown("""
 <style>
     .main-title {
-        font-size: 2.2rem;
+        font-size: 2.5rem;
         font-weight: 800;
         color: #FFFFFF;
         margin-bottom: 0.2rem;
