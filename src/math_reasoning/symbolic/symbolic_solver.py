@@ -119,14 +119,18 @@ def _clean_math_text(text: str) -> str:
     s = re.sub(r"[\u202f\u00a0\u2000-\u200b]", " ", s)
     # Strip currency symbols and commas
     s = re.sub(r"[\$,\u20b9\u20ac\u00a3]", "", s)
-    # Normalize arithmetic symbols
+    # Normalize arithmetic symbols and unicode minus/dash variants
     s = s.replace("\u00d7", "*").replace("\u00f7", "/")
+    for dash_ch in ("\u2212", "\u2013", "\u2014", "\u2010", "\u2011", "\u2012", "\ufe63", "\uff0d"):
+        s = s.replace(dash_ch, "-")
     # Multiplication 'x' between numbers
     s = re.sub(r"(?<=\d)\s*[xX]\s*(?=\d)", " * ", s)
     # Exponentiation caret
     s = s.replace("^", "**")
-    # Implicit multiplication: digit followed by variable (e.g. 2x -> 2 * x, 3y -> 3 * y)
+    # Implicit multiplication: digit or closing paren followed by variable or opening paren (e.g. 2x -> 2 * x, 2(x+1) -> 2 * (x+1))
     s = re.sub(r"(?<=\d)\s*([a-zA-Z_][a-zA-Z0-9_]*)", r" * \1", s)
+    s = re.sub(r"(?<=\d)\s*\(", r" * (", s)
+    s = re.sub(r"\)\s*(?=[a-zA-Z0-9_(])", r") * ", s)
     return s.strip()
 
 

@@ -18,8 +18,8 @@ _LATEX_FRAC_PATTERN = re.compile(r"\\+frac\{([^{}]+)\}\{([^{}]+)\}")
 
 
 def _preprocess_text(text: str) -> str:
-    """Cleans LaTeX / Markdown wrappers while preserving mathematical structure.
-    Converts LaTeX \frac{a}{b} -> ((a)/(b)), strips \text{...}, and unescapes $.
+    r"""Cleans LaTeX / Markdown wrappers while preserving mathematical structure.
+    Converts LaTeX \frac{a}{b} -> ((a)/(b)), \sqrt{a} -> ((a)**(1/2)), strips \text{...}, and unescapes $.
     """
     if not text:
         return ""
@@ -27,19 +27,40 @@ def _preprocess_text(text: str) -> str:
     # Replace escaped currency e.g. \$ -> $
     t = text.replace(r"\$", "$")
 
-    # Replace LaTeX delimiters: \[ \] \( \)
+    # Remove LaTeX display/inline delimiters: \[ \] \( \) and $$ / $ wrappers
     t = _LATEX_ENV_PATTERN.sub(" ", t)
+    t = t.replace("$$", " ")
+    # Unwrap inline math $...$ when not currency ($ followed by digit with no closing $ on line)
+    t = re.sub(r"\$([^$\n]+)\$", r" \1 ", t)
 
-    # Convert \frac{a}{b} -> ((a)/(b)) (run twice for simple nested fractions)
-    t = _LATEX_FRAC_PATTERN.sub(r"((\1)/(\2))", t)
-    t = _LATEX_FRAC_PATTERN.sub(r"((\1)/(\2))", t)
+    # Strip sizing / formatting commands: \left, \right, \displaystyle, \textstyle, \quad, \qquad, \, \; \! \:
+    t = re.sub(r"\\+(?:left|right|displaystyle|textstyle|scriptstyle|mathbf|mathrm|mathit|textbf|textit)\b", " ", t)
+    t = re.sub(r"\\+(?:quad|qquad|,|;|!|:)", " ", t)
 
-    # Convert \text{word} -> word
+    # Convert \text{word}, \mathrm{word}, \textbf{word} -> word
     t = _LATEX_TEXT_PATTERN.sub(r"\1", t)
+    t = re.sub(r"\\+(?:mathrm|mathbf|textbf|textit|mbox)\{([^}]*)\}", r"\1", t)
 
-    # Remove LaTeX symbol commands like \times -> * and \div -> /
-    t = re.sub(r"\\+times\b", "*", t)
+    # Convert \frac{a}{b}, \dfrac{a}{b}, \tfrac{a}{b} -> ((a)/(b)) (iterate for nested fractions)
+    frac_pat = re.compile(r"\\+[dt]?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}")
+    for _ in range(3):
+        t = frac_pat.sub(r"((\1)/(\2))", t)
+
+    # Convert \sqrt{a} -> ((a)**(1/2))
+    sqrt_pat = re.compile(r"\\+sqrt\s*\{([^{}]+)\}")
+    for _ in range(2):
+        t = sqrt_pat.sub(r"((\1)**(1/2))", t)
+
+    # Convert braced exponents/subscripts: x^{2} -> x^(2), Cost_{1} -> Cost_1
+    t = re.sub(r"\^\s*\{([^{}]+)\}", r"^(\1)", t)
+    t = re.sub(r"_\s*\{([^{}]+)\}", r"_\1", t)
+
+    # Remove LaTeX symbol commands like \times, \cdot -> * and \div -> /
+    t = re.sub(r"\\+(?:times|cdot|ast)\b", "*", t)
     t = re.sub(r"\\+div\b", "/", t)
+    # Normalize unicode minus/dash variants (−, –, —, ‐, ‑, ‒) to standard ASCII hyphen-minus (-)
+    for dash_ch in ("\u2212", "\u2013", "\u2014", "\u2010", "\u2011", "\u2012", "\ufe63", "\uff0d"):
+        t = t.replace(dash_ch, "-")
 
     return t
 

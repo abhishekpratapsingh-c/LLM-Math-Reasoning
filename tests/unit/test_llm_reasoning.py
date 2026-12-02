@@ -166,6 +166,55 @@ class TestLLMReasoning(unittest.TestCase):
             self.assertEqual(mock_call.call_args[0][0], mock_injected_client)
             self.assertEqual(mock_call.call_args[0][2], "test-model")
 
+    def test_clean_llm_reasoning_text_strips_latex_and_markdown_symbols(self):
+        """Test clean_llm_reasoning_text removes **, \\[, \\], \\(, \\), \\text, \\frac, \\displaystyle while preserving math."""
+        raw_llm = (
+            "**Step 1:** Identify the initial quantity of apples that X possesses.\n"
+            "- \\( \\text{Initial apples of X} = 10 \\).\n\n"
+            "**Step 2:** Determine the number of apples X gives to Y.\n"
+            "- Apples given away = 20.\n\n"
+            "**Step 3:** Perform the subtraction.\n"
+            "\\[\n10 - 20 = -10\n\\]\n\n"
+            "**Final Answer:** \\(-10\\) apples."
+        )
+        cleaned = llm_reasoning.clean_llm_reasoning_text(raw_llm)
+        self.assertNotIn("**", cleaned)
+        self.assertNotIn(r"\[", cleaned)
+        self.assertNotIn(r"\]", cleaned)
+        self.assertNotIn(r"\(", cleaned)
+        self.assertNotIn(r"\)", cleaned)
+        self.assertNotIn(r"\text", cleaned)
+        self.assertIn("Step 1: Identify the initial quantity", cleaned)
+        self.assertIn("Initial apples of X = 10.", cleaned)
+        self.assertIn("10 - 20 = -10", cleaned)
+        self.assertIn("Final Answer: -10 apples.", cleaned)
+
+    def test_clean_llm_reasoning_normalizes_unicode_dashes_and_word_formulas(self):
+        """Test that Unicode en-dashes (–) become '-' and pure word-formulas become clean prose."""
+        raw_trace = (
+            "Step 1: X starts with 20 apples.\n"
+            "Step 2: X gives away 20 apples.\n"
+            "Step 3: Subtract given away from initial.\n"
+            "Remaining apples = initial apples \u2013 apples given away\n"
+            "Remaining apples = 20 \u2013 20\n"
+            "Step 4: 20 \u2013 20 = 0\n"
+            "Final Answer: 0"
+        )
+        cleaned = llm_reasoning.clean_llm_reasoning_text(raw_trace)
+        self.assertNotIn("\u2013", cleaned)
+        self.assertIn("Remaining apples is calculated as initial apples - apples given away", cleaned)
+        self.assertIn("Remaining apples = 20 - 20", cleaned)
+        self.assertIn("20 - 20 = 0", cleaned)
+
+    def test_clean_llm_reasoning_text_preserves_python_exponentiation(self):
+        """Test that x**2 exponentiation is preserved while Markdown **bold** is stripped."""
+        raw_alg = "**Step 1:** Square both sides.\n\\[ x**2 = 9 \\]\n**Final Answer:** \\( \\displaystyle 3 \\)"
+        cleaned = llm_reasoning.clean_llm_reasoning_text(raw_alg)
+        self.assertIn("x**2 = 9", cleaned)
+        self.assertNotIn("**Step", cleaned)
+        self.assertNotIn(r"\displaystyle", cleaned)
+        self.assertIn("Final Answer: 3", cleaned)
+
 
 if __name__ == "__main__":
     unittest.main()

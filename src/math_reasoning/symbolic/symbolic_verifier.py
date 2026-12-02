@@ -66,8 +66,10 @@ def _clean_side(side_str: str) -> str:
     s = re.sub(r"[\u202f\u00a0\u2000-\u200b]", " ", s)
     # Remove common currency symbols and comma separators
     s = re.sub(r"[\$,\u20b9\u20ac\u00a3]", "", s)
-    # Normalize arithmetic multiplication and division symbols
+    # Normalize arithmetic multiplication, division, and unicode minus/dash symbols
     s = s.replace("\u00d7", "*").replace("\u00f7", "/")
+    for dash_ch in ("\u2212", "\u2013", "\u2014", "\u2010", "\u2011", "\u2012", "\ufe63", "\uff0d"):
+        s = s.replace(dash_ch, "-")
     # If 'x' or 'X' is used as multiplication between numbers e.g. 5 x 4 -> 5 * 4
     s = re.sub(r"(?<=\d)\s*[xX]\s*(?=\d)", " * ", s)
     # Support caret ^ as exponentiation operator

@@ -224,17 +224,26 @@ def _clean_token_preserving_math(token: str) -> str:
 
 def _clean_math_expression(raw_expr: str) -> str:
     """
-    Cleans arithmetic expressions: strips currency symbols, normalizes operators,
-    unescapes LaTeX, removes unit words, and formats caret exponents.
+    Cleans arithmetic and algebraic expressions: strips currency symbols, normalizes operators,
+    unescapes LaTeX, inserts implicit multiplication for algebraic variables (e.g. '2x' -> '2 * x'),
+    removes unit words (e.g. '15 mi/day * 5 days' -> '15 * 5'), and formats caret exponents.
     """
     if not raw_expr:
         return ""
     prep = _preprocess_text(raw_expr)
     side_clean = _clean_side(prep)
-    # If the expression already forms a syntactically valid AST expression (e.g. algebraic variables, powers),
+    # If the expression already forms a syntactically valid AST expression (e.g. '2 * x + 5', 'x**2'),
     # preserve it directly without stripping variables as if they were units.
     if _check_ast_validity(side_clean):
         return re.sub(r"\s+", " ", side_clean).strip()
+    # Normalize implicit multiplication strictly between numbers/parentheses and single-letter algebraic
+    # variables (e.g. '2x' -> '2 * x', '3y^2' -> '3 * y**2', '2(x+1)' -> '2 * (x+1)') without turning
+    # multi-letter unit words like '15 mi/day' or '5 days' into variables.
+    alg_cand = re.sub(r"(?<=\d)([a-zA-Z])\b(?![/a-zA-Z])", r" * \1", side_clean)
+    alg_cand = re.sub(r"(?<=\d)\s*\(", r" * (", alg_cand)
+    alg_cand = re.sub(r"\)\s*(?=[0-9(]|[a-zA-Z]\b(?![/a-zA-Z]))", r") * ", alg_cand)
+    if _check_ast_validity(alg_cand):
+        return re.sub(r"\s+", " ", alg_cand).strip()
     # Otherwise strip unit words while preserving operators and numbers
     units_clean = _strip_units(side_clean)
     # Final cleanup of extraneous spaces
@@ -242,21 +251,41 @@ def _clean_math_expression(raw_expr: str) -> str:
     return cleaned
 
 
+_IMPLICATION_ARROW_PATTERN = re.compile(
+    r"(?:\\+(?:quad|qquad|,|;|\s)*)?(?:\\+(?:Longleftrightarrow|Longrightarrow|Leftrightarrow|Rightarrow|iff|implies|longrightarrow|rightarrow|mapsto|to)\b|<==>|==>|=>|->|\u27f9|\u21d2|\u27f6|\u2192|\u27fa|\u21d4)(?:\\+(?:quad|qquad|,|;|\s)*)?"
+)
+
+
 def _split_line_into_clauses(line: str) -> List[str]:
     """
     Splits a textual step line into independent mathematical clauses when multiple
-    statements/equations are concatenated with sentence punctuation or conjunctions.
+    statements/equations are concatenated with sentence punctuation, implication arrows, or conjunctions.
     e.g. '2*x + 5 = 15. This gives 2*x = 10.' -> ['2*x + 5 = 15', 'This gives 2*x = 10']
+    e.g. '2x + 4 - 4 = 24 - 4 \\Longrightarrow 2x = 20' -> ['2x + 4 - 4 = 24 - 4', '2x = 20']
     e.g. 'l = 15 meters and w = 7 meters' -> ['l = 15 meters', 'w = 7 meters']
     e.g. '3*x = 12, so x = 4' -> ['3*x = 12', 'x = 4']
     e.g. 'x = 5, y = 10' -> ['x = 5', 'y = 10']
     """
-    line_clean = line.strip()
+    line_clean = _preprocess_text(line).strip()
     if not line_clean:
         return []
 
-    # 1. Split on sentence boundaries where a period is followed by capital letter/word/digit
-    sentences = re.split(r'(?<=\w|\d)\.\s+(?=[A-Za-z0-9])', line_clean)
+    # Remove standalone LaTeX display delimiter lines that became empty after preprocessing
+    if not line_clean:
+        return []
+
+    # 1. Split on implication arrows (e.g. =>, ->, \Longrightarrow, \Rightarrow, ⇒)
+    arrow_parts = _IMPLICATION_ARROW_PATTERN.split(line_clean)
+
+    # 2. Split on sentence boundaries where a period is followed by capital letter/word/digit/paren
+    sentences = []
+    for part in arrow_parts:
+        part_strip = part.strip()
+        if not part_strip:
+            continue
+        sub_sents = re.split(r'(?<=\w|\d|\))\.\s+(?=[A-Za-z0-9(\-\[])', part_strip)
+        sentences.extend(sub_sents)
+
     clauses = []
 
     # Pattern matching conjunctions between separate equations
@@ -308,8 +337,9 @@ def _structure_equality_clause(step_num: int, clause: str) -> List[StructuredExp
         # Clean narrative phrasing prefixes that introduce a mathematical term
         # e.g. "Dividing by 2 yields x" -> "x", "Divide both sides by 2 to get x" -> "x", "Subtract 5 to get 2*x" -> "2*x"
         cand_lhs = re.sub(r"^.*?\b(?:yields?|to\s+get|we\s+get|gives?|obtains?|we\s+obtain|which\s+gives?|which\s+means?|simplifies\s+to|so|then|therefore|we\s+have|this\s+gives)\s+", "", cand_lhs, flags=re.IGNORECASE).strip()
-        # Strip trailing parenthetical comments from RHS (e.g. '5 (since y = 10)' -> '5')
-        cand_rhs = re.sub(r"\s*\([^)]*\)$", "", cand_rhs).strip()
+        # Strip trailing parenthetical narrative comments from RHS (e.g. '5 (since y = 10)' -> '5')
+        # Only strip when parenthetical contains multi-letter narrative words, never math like '((20)/(2))' or '(x + 1)'
+        cand_rhs = re.sub(r"\s*\([^)]*[a-zA-Z]{2,}[^)]*\)$", "", cand_rhs).strip()
         pair_raw_text = f"{raw_lhs} = {raw_rhs}"
 
         # 1. Check if both sides are purely natural-language text (no digits on either side)
@@ -599,8 +629,15 @@ def structure_reasoning_steps(extracted_reasoning: Union[ExtractedReasoning, str
     for step in er.steps:
         step_expressions: List[StructuredExpression] = []
 
+        # Collapse multiline display math blocks \[ ... \] into single lines so split equations stay together
+        step_body = re.sub(
+            r"\\\[([\s\S]*?)\\\]",
+            lambda m: " " + " ".join(part.strip() for part in m.group(1).splitlines() if part.strip()) + " ",
+            step.text,
+        )
+
         # Process lines in the step
-        for line in step.text.splitlines():
+        for line in step_body.splitlines():
             line_str = line.strip()
             if not line_str:
                 continue

@@ -448,8 +448,19 @@ def _verify_single_transition(
     Examines two consecutive mathematical statements and verifies whether the transition
     between them is mathematically valid, invalid, or unsupported.
     """
+    # Extract normalized / raw equation strings (prefer normalized mathematical form so LaTeX/prose doesn't fail AST parsing)
     prev_raw = prev_expr.raw_text.strip()
     curr_raw = curr_expr.raw_text.strip()
+    prev_math = (
+        getattr(prev_expr, "normalized_text", None)
+        or getattr(prev_expr, "normalized_equation", None)
+        or prev_raw
+    ).strip()
+    curr_math = (
+        getattr(curr_expr, "normalized_text", None)
+        or getattr(curr_expr, "normalized_equation", None)
+        or curr_raw
+    ).strip()
 
     # Extract verification statuses if available from Objective 21
     prev_v_status = getattr(prev_expr, "verification_status", "verified")
@@ -490,9 +501,9 @@ def _verify_single_transition(
             conditions=[],
         )
 
-    # B. Try equation-to-equation transition on raw text if both contain '='
-    prev_sides = _split_equation_sides(prev_raw)
-    curr_sides = _split_equation_sides(curr_raw)
+    # B. Try equation-to-equation transition on normalized math text if both contain '='
+    prev_sides = _split_equation_sides(prev_math) or _split_equation_sides(prev_raw)
+    curr_sides = _split_equation_sides(curr_math) or _split_equation_sides(curr_raw)
 
     if prev_sides and curr_sides:
         prev_label = getattr(prev_expr, "label", None)
@@ -500,7 +511,12 @@ def _verify_single_transition(
 
         # Check for chained equality within the same step (e.g. "Label = A" -> "A = B")
         if prev_step_num == curr_step_num and len(prev_sides) == 2 and len(curr_sides) == 2:
-            if prev_sides[1].strip() == curr_sides[0].strip():
+            raw_prev_sides = _split_equation_sides(prev_raw)
+            raw_curr_sides = _split_equation_sides(curr_raw)
+            is_chained = (prev_sides[1].strip() == curr_sides[0].strip()) or (
+                raw_prev_sides is not None and raw_curr_sides is not None and raw_prev_sides[1].strip() == raw_curr_sides[0].strip()
+            )
+            if is_chained:
                 return StepTransition(
                     prev_step_number=prev_step_num,
                     curr_step_number=curr_step_num,
@@ -538,8 +554,10 @@ def _verify_single_transition(
             and (is_prev_labeled or is_curr_labeled)
         )
         if not is_same_labeled_concept:
+            prev_eq_for_check = f"{prev_sides[0]} = {prev_sides[1]}"
+            curr_eq_for_check = f"{curr_sides[0]} = {curr_sides[1]}"
             st, tt, expl, conds = _verify_equation_to_equation_transition(
-                prev_raw, curr_raw, accumulated_restrictions
+                prev_eq_for_check, curr_eq_for_check, accumulated_restrictions
             )
             if st in ("valid", "invalid") or tt in ("unrelated", "unsupported"):
                 return StepTransition(

@@ -17,6 +17,7 @@ Usage:
 import os
 import sys
 import json
+import html
 import re
 import time
 import base64
@@ -63,12 +64,13 @@ except ImportError:
     from deterministic_solver_pipeline import solve_problem
 
 try:
-    from math_reasoning.detectors.llm_reasoning import generate_reasoning
+    from math_reasoning.detectors.llm_reasoning import generate_reasoning, clean_llm_reasoning_text
 except ImportError:
     try:
-        from llm_reasoning import generate_reasoning
+        from llm_reasoning import generate_reasoning, clean_llm_reasoning_text
     except ImportError:
         generate_reasoning = None
+        clean_llm_reasoning_text = lambda t: t
 
 # Page Configuration
 st.set_page_config(
@@ -136,21 +138,22 @@ st.markdown("""
         border-radius: 8px;
         padding: 16px 20px;
         margin-bottom: 14px;
-        border: 1px solid #e0e0e0;
-        background-color: #ffffff;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        background-color: var(--secondary-background-color, rgba(255, 255, 255, 0.04));
+        color: var(--text-color, inherit);
+        box-shadow: 0 1px 3px rgba(0,0,0,0.08);
     }
     .step-card-error {
         border-left: 6px solid #d93025;
-        background-color: #fffbfa;
+        background-color: rgba(217, 48, 37, 0.08);
     }
     .step-card-verified {
         border-left: 6px solid #1e8e3e;
-        background-color: #fafdfa;
+        background-color: rgba(30, 142, 62, 0.08);
     }
     .step-card-warning {
         border-left: 6px solid #f9ab00;
-        background-color: #fffdf5;
+        background-color: rgba(249, 171, 0, 0.08);
     }
 </style>
 """, unsafe_allow_html=True)
@@ -399,7 +402,8 @@ def smart_math_solver(question: str, provider: str = "gemini") -> Tuple[str, str
         try:
             trace = generate_reasoning(question, provider=provider)
             if trace and len(trace.strip()) > 10:
-                return trace.strip(), f"Live LLM ({provider.capitalize()})"
+                cleaned_trace = clean_llm_reasoning_text(trace)
+                return cleaned_trace.strip(), f"Live LLM ({provider.capitalize()})"
         except Exception:
             pass
 
@@ -701,6 +705,10 @@ def cb_verify(provider: str = "gemini"):
 
     trace = st.session_state.get("trace_area", "").strip()
     if prob and trace:
+        last_mode = st.session_state.get("last_mode_label", "")
+        if "Benchmark" not in last_mode and "Preset" not in last_mode:
+            trace = clean_llm_reasoning_text(trace)
+            st.session_state["trace_area"] = trace
         t0 = time.time()
         report = generate_verification_report(problem=prob, raw_response=trace)
         st.session_state["latest_report"] = report
@@ -1029,13 +1037,15 @@ def main():
                     for issue in s_rep.issues
                 ]
 
+                display_step_text = html.escape(clean_llm_reasoning_text(step.original_text.strip())).replace("\n", "<br>")
+
                 st.markdown(f"""
                 <div class="{card_class}">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                        <h4 style="margin:0; font-size:1.1rem; color:#1f2937;">Step {step_num}</h4>
+                        <h4 style="margin:0; font-size:1.1rem; color:inherit;">Step {step_num}</h4>
                         {badge_html}
                     </div>
-                    <p style="margin:0; font-size:1.0rem; color:#374151;">{step.original_text.strip()}</p>
+                    <p style="margin:0; font-size:1.0rem; color:inherit; opacity:0.92; line-height:1.5;">{display_step_text}</p>
                 </div>
                 """, unsafe_allow_html=True)
 

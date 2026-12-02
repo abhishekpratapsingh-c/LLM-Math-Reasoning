@@ -17,8 +17,10 @@ Categorizes and verifies:
 
 from dataclasses import dataclass, field
 import os
+import re
 import sys
 from typing import List, Optional, Dict, Any, Union
+import sympy
 
 # Ensure project root is in sys.path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -32,7 +34,13 @@ try:
         structure_reasoning_steps,
     )
     from math_reasoning.symbolic.symbolic_verifier import verify_equation, VerificationResult
-    from math_reasoning.symbolic.symbolic_solver import simplify_expression, solve_equation, SimplifyResult, SolveResult
+    from math_reasoning.symbolic.symbolic_solver import (
+        simplify_expression,
+        solve_equation,
+        _parse_expression_with_denominators,
+        SimplifyResult,
+        SolveResult,
+    )
 except ImportError:
     from step_extractor import ExtractedReasoning, extract_reasoning_steps
     from step_structurer import (
@@ -42,7 +50,13 @@ except ImportError:
         structure_reasoning_steps,
     )
     from symbolic_verifier import verify_equation, VerificationResult
-    from symbolic_solver import simplify_expression, solve_equation, SimplifyResult, SolveResult
+    from symbolic_solver import (
+        simplify_expression,
+        solve_equation,
+        _parse_expression_with_denominators,
+        SimplifyResult,
+        SolveResult,
+    )
 
 
 @dataclass
@@ -131,10 +145,20 @@ class VerifiedReasoning:
         }
 
 
-def _verify_single_expression(expr: StructuredExpression) -> VerifiedExpression:
+def _is_single_identifier_str(text: str) -> bool:
+    """Checks whether text is a valid single Python identifier."""
+    return bool(re.match(r"^[a-zA-Z_]\w*$", text.strip()))
+
+
+def _verify_single_expression(
+    expr: StructuredExpression,
+    known_symbols: Optional[Dict[str, Any]] = None,
+) -> VerifiedExpression:
     """
     Independently verifies a single StructuredExpression using the appropriate
-    symbolic engine (symbolic_verifier or symbolic_solver).
+    symbolic engine (symbolic_verifier or symbolic_solver), optionally substituting
+    known numerical variable assignments from earlier verified steps when multi-variable
+    formula substitutions occur.
     """
     # --------------------------------------------------------------------------
     # A. Arithmetic Equality (pure numeric equations e.g. "3 * 40 = 120")
@@ -268,6 +292,88 @@ def _verify_single_expression(expr: StructuredExpression) -> VerifiedExpression:
                 domain_restrictions=sol_res.domain_restrictions,
             )
         else:
+            # Check if multi-variable equation can be evaluated by substituting known variable values
+            # from earlier steps (e.g. 'Fraction_given * Initial_Sameer = 1/2 * 2' where
+            # Initial_Sameer = 2 and Fraction_given = 1/2 were already defined).
+            if (
+                known_symbols
+                and "multiple variables" in sol_res.explanation.lower()
+                and "=" in eq_str
+            ):
+                parts = eq_str.split("=", 1)
+                l_sym, _, l_err = _parse_expression_with_denominators(parts[0].strip(), allow_variables=True)
+                r_sym, _, r_err = _parse_expression_with_denominators(parts[1].strip(), allow_variables=True)
+                if not l_err and not r_err and l_sym is not None and r_sym is not None:
+                    subs_map = {
+                        sympy.Symbol(k): v
+                        for k, v in known_symbols.items()
+                        if sympy.Symbol(k) in (l_sym.free_symbols | r_sym.free_symbols)
+                    }
+                    if subs_map:
+                        l_sub = sympy.simplify(l_sym.subs(subs_map))
+                        r_sub = sympy.simplify(r_sym.subs(subs_map))
+                        rem_syms = l_sub.free_symbols | r_sub.free_symbols
+                        if len(rem_syms) == 0:
+                            if sympy.simplify(l_sub - r_sub) == 0:
+                                return VerifiedExpression(
+                                    step_number=expr.step_number,
+                                    expression_type="arithmetic_equality",
+                                    raw_text=expr.raw_text,
+                                    normalized_text=f"{l_sub} = {r_sub}",
+                                    verification_status="verified",
+                                    lhs_value=str(l_sub),
+                                    rhs_value=str(r_sub),
+                                    calculated_value=str(r_sub),
+                                    explanation=(
+                                        f"Substituted known variable values into '{eq_str}': "
+                                        f"LHS evaluates to {l_sub} and RHS evaluates to {r_sub} (verified equal)."
+                                    ),
+                                    unsupported_reason=None,
+                                    label=None,
+                                    domain_restrictions=sol_res.domain_restrictions,
+                                )
+                            else:
+                                return VerifiedExpression(
+                                    step_number=expr.step_number,
+                                    expression_type="arithmetic_equality",
+                                    raw_text=expr.raw_text,
+                                    normalized_text=f"{l_sub} = {r_sub}",
+                                    verification_status="incorrect",
+                                    lhs_value=str(l_sub),
+                                    rhs_value=str(r_sub),
+                                    calculated_value=None,
+                                    explanation=(
+                                        f"Substituted known variable values into '{eq_str}': "
+                                        f"LHS ({l_sub}) does not equal RHS ({r_sub})."
+                                    ),
+                                    unsupported_reason=None,
+                                    label=None,
+                                    domain_restrictions=sol_res.domain_restrictions,
+                                )
+                        elif len(rem_syms) == 1:
+                            target_var = list(rem_syms)[0]
+                            sub_eq_str = f"({l_sub}) = ({r_sub})"
+                            sub_sol = solve_equation(sub_eq_str, variable=target_var.name)
+                            if sub_sol.status == "solved" and sub_sol.solution_type != "no_solution":
+                                sol_val = ", ".join(sub_sol.solutions) if sub_sol.solutions else sub_sol.solution_type
+                                return VerifiedExpression(
+                                    step_number=expr.step_number,
+                                    expression_type="labeled_equality" if _is_single_identifier_str(str(target_var.name)) else "algebraic_equality",
+                                    raw_text=expr.raw_text,
+                                    normalized_text=f"{target_var.name} = {sol_val}",
+                                    verification_status="verified",
+                                    lhs_value=target_var.name,
+                                    rhs_value=sol_val,
+                                    calculated_value=sol_val,
+                                    explanation=(
+                                        f"Substituted known values into '{eq_str}' and solved: "
+                                        f"{target_var.name} = {sol_val}."
+                                    ),
+                                    unsupported_reason=None,
+                                    label=target_var.name,
+                                    domain_restrictions=sub_sol.domain_restrictions,
+                                )
+
             return VerifiedExpression(
                 step_number=expr.step_number,
                 expression_type="algebraic_equality",
@@ -325,6 +431,40 @@ def _verify_single_expression(expr: StructuredExpression) -> VerifiedExpression:
     # E. Unsupported Expression / Natural-Language Formula
     # --------------------------------------------------------------------------
     else:
+        # Check if a formula like 'Given_to_Haris = Fraction_given * Initial_Sameer' uses valid
+        # identifier symbols whose RHS variables were all already assigned in earlier steps.
+        if (
+            expr.expression_type == "natural_language_formula"
+            and known_symbols
+            and expr.lhs_raw
+            and expr.rhs_raw
+            and _is_single_identifier_str(expr.lhs_raw)
+        ):
+            r_sym, _, r_err = _parse_expression_with_denominators(expr.rhs_raw.strip(), allow_variables=True)
+            if not r_err and r_sym is not None and r_sym.free_symbols:
+                if all(s.name in known_symbols for s in r_sym.free_symbols):
+                    subs_map = {s: known_symbols[s.name] for s in r_sym.free_symbols}
+                    val = sympy.simplify(r_sym.subs(subs_map))
+                    if getattr(val, "is_number", False):
+                        lhs_id = expr.lhs_raw.strip()
+                        return VerifiedExpression(
+                            step_number=expr.step_number,
+                            expression_type="labeled_equality",
+                            raw_text=expr.raw_text,
+                            normalized_text=f"{lhs_id} = {val}",
+                            verification_status="verified",
+                            lhs_value=lhs_id,
+                            rhs_value=str(val),
+                            calculated_value=str(val),
+                            explanation=(
+                                f"Symbolic formula '{lhs_id} = {expr.rhs_raw.strip()}' evaluated "
+                                f"using previously defined values to {val}."
+                            ),
+                            unsupported_reason=None,
+                            label=lhs_id,
+                            domain_restrictions=[],
+                        )
+
         unsupp_reason = expr.unsupported_reason or "Expression cannot be safely evaluated with symbolic verifier."
         return VerifiedExpression(
             step_number=expr.step_number,
@@ -382,6 +522,7 @@ def verify_structured_reasoning(
     incorrect_count = 0
     unsupported_count = 0
     invalid_count = 0
+    known_symbols: Dict[str, Any] = {}
 
     # 2. Iterate through each step and its mathematical expressions in order
     for s_step in sr.steps:
@@ -391,8 +532,19 @@ def verify_structured_reasoning(
 
         for expr in s_step.expressions:
             total_expressions += 1
-            ver_res = _verify_single_expression(expr)
+            ver_res = _verify_single_expression(expr, known_symbols=known_symbols)
             step_verified_exprs.append(ver_res)
+
+            # Track verified numeric identifier assignments (e.g. Initial_Sameer = 2, Fraction_given = 1/2)
+            if (
+                ver_res.verification_status == "verified"
+                and ver_res.label
+                and _is_single_identifier_str(ver_res.label)
+                and ver_res.calculated_value
+            ):
+                val_sym, _, val_err = _parse_expression_with_denominators(ver_res.calculated_value, allow_variables=False)
+                if not val_err and val_sym is not None and getattr(val_sym, "is_number", False):
+                    known_symbols[ver_res.label.strip()] = val_sym
 
             if ver_res.verification_status == "verified":
                 verified_count += 1

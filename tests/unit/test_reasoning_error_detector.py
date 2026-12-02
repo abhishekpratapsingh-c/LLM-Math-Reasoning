@@ -474,6 +474,58 @@ class TestReasoningErrorDetector(unittest.TestCase):
         self.assertIn("4 * 15 = 60", err_step1.explanation)
         self.assertIn("65", err_step1.explanation)
 
+    def test_latex_algebraic_solution_end_to_end_verified(self):
+        """Verify end-to-end verification of LLM LaTeX steps (2x + 4 = 24, \\frac, \\Longrightarrow) yields 0 unsupported."""
+        raw_latex_trace = (
+            "**Step 1:** Write down the given equation. \\[ 2x + 4 = 24 \\]\n\n"
+            "**Step 2:** Isolate the term containing \\(x\\) by subtracting 4 from both sides. "
+            "\\[ 2x + 4 - 4 = 24 - 4 \\quad\\Longrightarrow\\quad 2x = 20 \\]\n\n"
+            "**Step 3:** Solve for \\(x\\) by dividing both sides of the equation by 2 (the coefficient of \\(x\\)). "
+            "\\[ \\frac{2x}{2} = \\frac{20}{2} \\quad\\Longrightarrow\\quad x = 10 \\]\n\n"
+            "**Final Answer:** \\( \\displaystyle 10 \\)"
+        )
+        report = detect_reasoning_errors(raw_latex_trace)
+        self.assertEqual(report.status, "correct")
+        self.assertEqual(report.total_definite_errors, 0)
+        self.assertEqual(report.total_unsupported, 0)
+        self.assertEqual(report.total_verified, 5)
+        for sr in report.step_reports:
+            self.assertFalse(sr.has_unsupported)
+            self.assertFalse(sr.has_definite_errors)
+
+    def test_chained_underscore_variable_substitution_verified(self):
+        """Verify chained equations substituting previously defined variables (e.g. Initial_Sameer, Fraction_given) pass."""
+        trace = (
+            "Step 1: Determine the number of balls Sameer starts with.\n"
+            "Initial_Sameer = 2\n\n"
+            "Step 2: Identify the fraction of his balls that Sameer gives to Haris.\n"
+            "Fraction_given = 1/2\n\n"
+            "Step 3: Calculate how many balls Sameer gives to Haris.\n"
+            "Given_to_Haris = Fraction_given * Initial_Sameer = 1/2 * 2 = 1\n\n"
+            "Step 4: Assume Haris initially has no balls and add the balls he receives.\n"
+            "Initial_Haris = 0\n"
+            "Total_Haris = Initial_Haris + Given_to_Haris = 0 + 1 = 1\n\n"
+            "Final Answer: 1"
+        )
+        report = detect_reasoning_errors(trace)
+        self.assertEqual(report.status, "correct")
+        self.assertEqual(report.total_definite_errors, 0)
+        self.assertEqual(report.total_unsupported, 0)
+        self.assertEqual(report.flagged_error_steps, [])
+
+    def test_chained_underscore_variable_substitution_catches_wrong_substitution(self):
+        """Verify that substituting wrong numbers for previously defined variables is caught as incorrect_assertion."""
+        trace = (
+            "Step 1: Initial_Sameer = 2\n"
+            "Step 2: Fraction_given = 1/2\n"
+            "Step 3: Given_to_Haris = Fraction_given * Initial_Sameer = 1/2 * 4 = 2\n"
+            "Final Answer: 2"
+        )
+        report = detect_reasoning_errors(trace)
+        self.assertEqual(report.status, "has_errors")
+        self.assertGreaterEqual(report.total_definite_errors, 1)
+        self.assertIn(3, report.flagged_error_steps)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -378,6 +378,36 @@ class TestStepStructurer(unittest.TestCase):
         self.assertEqual(s1.expressions[1].expression_type, "arithmetic_equality")
         self.assertEqual(s1.expressions[1].normalized_equation, "4 * 15 = 60")
 
+    def test_latex_implicit_multiplication_fractions_and_arrows(self):
+        """Test LaTeX equations with implicit multiplication (2x), \\frac, \\Longrightarrow, and \\displaystyle."""
+        raw_latex_trace = (
+            "**Step 1:** Write down the given equation. \\[ 2x + 4 = 24 \\]\n\n"
+            "**Step 2:** Isolate the term containing \\(x\\) by subtracting 4 from both sides. "
+            "\\[ 2x + 4 - 4 = 24 - 4 \\quad\\Longrightarrow\\quad 2x = 20 \\]\n\n"
+            "**Step 3:** Solve for \\(x\\) by dividing both sides of the equation by 2 (the coefficient of \\(x\\)). "
+            "\\[ \\frac{2x}{2} = \\frac{20}{2} \\quad\\Longrightarrow\\quad x = 10 \\]\n\n"
+            "**Final Answer:** \\( \\displaystyle 10 \\)"
+        )
+        res = structure_reasoning_steps(raw_latex_trace)
+        self.assertEqual(res.status, "success")
+        self.assertEqual(res.unsupported_expressions, 0)
+        self.assertEqual(res.final_answer, "10")
+
+        # Step 1: 2 * x + 4 = 24
+        self.assertEqual(len(res.steps[0].expressions), 1)
+        self.assertEqual(res.steps[0].expressions[0].expression_type, "algebraic_equality")
+        self.assertEqual(res.steps[0].expressions[0].normalized_equation, "2 * x + 4 = 24")
+
+        # Step 2: 2 * x + 4 - 4 = 24 - 4 and 2 * x = 20
+        self.assertEqual(len(res.steps[1].expressions), 2)
+        self.assertEqual(res.steps[1].expressions[0].normalized_equation, "2 * x + 4 - 4 = 24 - 4")
+        self.assertEqual(res.steps[1].expressions[1].normalized_equation, "2 * x = 20")
+
+        # Step 3: ((2 * x)/(2)) = ((20)/(2)) and x = 10
+        self.assertEqual(len(res.steps[2].expressions), 2)
+        self.assertEqual(res.steps[2].expressions[0].expression_type, "algebraic_equality")
+        self.assertEqual(res.steps[2].expressions[1].normalized_equation, "x = 10")
+
 
 if __name__ == "__main__":
     unittest.main()

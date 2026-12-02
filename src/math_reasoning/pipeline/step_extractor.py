@@ -38,9 +38,9 @@ ALT_NUMBERED_PATTERN = re.compile(
 # Regex patterns for detecting and isolating the final answer section/line
 FINAL_ANSWER_PATTERNS = [
     # Explicit Final Answer header or statement
-    # e.g., "Final Answer: 150", "**Final Answer:** 150", "The final answer is: 150"
+    # e.g., "Final Answer: 150", "**Final Answer:** -10", "The final answer is: 150"
     re.compile(
-        r"(?i)(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*|\*|__)?\s*(?:The\s+)?(?:Final\s+Answer|Answer|Result)\s*(?:is\s*)?(?:[:\.\-]\s*)?(?:\*\*|\*|__)?\s*(?:is\s*)?[:\.\-]?\s*(.*?)(?:\*\*|\*|__)?\s*$",
+        r"(?i)(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*|\*|__)?\s*(?:The\s+)?(?:Final\s+Answer|Answer|Result)\s*(?:is\s*)?(?:[:\.\-]\s*)?(?:\*\*|\*|__)?\s*(?:is\s*)?(?:[:\.]|-\s+)?\s*(.*?)(?:\*\*|\*|__)?\s*$",
         re.MULTILINE,
     ),
     # GSM8K delimiter: "#### 150"
@@ -93,6 +93,38 @@ class ExtractedReasoning:
         }
 
 
+def _clean_extracted_final_answer(val: str) -> str:
+    """
+    Cleans LaTeX delimiters, display commands, markdown bold/italics, and trailing units
+    from an extracted final answer string while preserving numeric/algebraic expressions.
+    e.g. '\\( \\displaystyle 10 \\)' -> '10'
+    e.g. '\\(-10\\) apples.' -> '-10'
+    e.g. '₹150' -> '₹150'
+    """
+    s = val.strip()
+    # Clean outer markdown bold/italics/backticks and periods
+    s = re.sub(r"^[\*\_\`\s]+|[\*\_\`\s]+$", "", s).rstrip(".")
+    # Remove LaTeX math wrappers \( \), \[ \], $$ $$, and single $...$ (preserving currency like $150)
+    s = re.sub(r"\\+\[|\\+\]|\\+\(|\\+\)", " ", s)
+    s = s.replace("$$", " ")
+    s = re.sub(r"\$([^$\n]+)\$", r" \1 ", s)
+    # Remove LaTeX formatting macros (\displaystyle, \boxed{...}, \text{...}, \mathbf{...})
+    for _ in range(2):
+        s = re.sub(r"\\+boxed\s*\{([^{}]+)\}", r"\1", s)
+        s = re.sub(r"\\+(?:text|mathrm|mathbf|textbf)\s*\{([^{}]+)\}", r"\1", s)
+        s = re.sub(r"\\+[dt]?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}", r"\1/\2", s)
+    s = re.sub(r"\\+(?:displaystyle|textstyle|scriptstyle|left|right|quad|qquad|,|;|!)\b", " ", s)
+    s = s.replace("\u2212", "-")
+    # Re-clean markdown markers and whitespace
+    s = re.sub(r"^[\*\_\`\s]+|[\*\_\`\s]+$", "", s).rstrip(".")
+    s = re.sub(r"\s+", " ", s).strip()
+    # If numeric value is followed purely by descriptive unit words (e.g. '-10 apples'), keep clean number
+    m_num_unit = re.match(r"^([$\u20b9€£¥]?\s*-?\d+(?:\.\d+)?(?:/\d+)?)\s+[a-zA-Z][a-zA-Z\s]*$", s)
+    if m_num_unit:
+        s = m_num_unit.group(1).strip()
+    return s
+
+
 def _extract_final_answer(text: str) -> tuple[Optional[str], Optional[str], Optional[int]]:
     """
     Finds the last occurrence of a final answer marker in the text.
@@ -107,8 +139,7 @@ def _extract_final_answer(text: str) -> tuple[Optional[str], Optional[str], Opti
     if best_match:
         raw_line = best_match.group(0).strip()
         val = best_match.group(1).strip()
-        # Clean enclosing markdown bold/italics and trailing periods
-        val_clean = re.sub(r"^[\*\_\`\s]+|[\*\_\`\s]+$", "", val).rstrip(".")
+        val_clean = _clean_extracted_final_answer(val)
         return val_clean, raw_line, best_match.start()
 
     return None, None, None
