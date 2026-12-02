@@ -433,12 +433,13 @@ def _verify_single_expression(
     else:
         # Check if a formula like 'Given_to_Haris = Fraction_given * Initial_Sameer' uses valid
         # identifier symbols whose RHS variables were all already assigned in earlier steps.
+        lhs_candidate = expr.label.strip() if expr.label else (expr.lhs_raw.strip() if expr.lhs_raw else "")
         if (
             expr.expression_type == "natural_language_formula"
             and known_symbols
-            and expr.lhs_raw
+            and lhs_candidate
             and expr.rhs_raw
-            and _is_single_identifier_str(expr.lhs_raw)
+            and _is_single_identifier_str(lhs_candidate)
         ):
             r_sym, _, r_err = _parse_expression_with_denominators(expr.rhs_raw.strip(), allow_variables=True)
             if not r_err and r_sym is not None and r_sym.free_symbols:
@@ -446,7 +447,7 @@ def _verify_single_expression(
                     subs_map = {s: known_symbols[s.name] for s in r_sym.free_symbols}
                     val = sympy.simplify(r_sym.subs(subs_map))
                     if getattr(val, "is_number", False):
-                        lhs_id = expr.lhs_raw.strip()
+                        lhs_id = lhs_candidate
                         return VerifiedExpression(
                             step_number=expr.step_number,
                             expression_type="labeled_equality",

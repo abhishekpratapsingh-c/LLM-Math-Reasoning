@@ -47,7 +47,7 @@ def _convert_word_only_formula_line(ln: str) -> str:
     natural_language_formula' abstention when verifying live LLM solutions.
     Preserves algebraic equations with single-letter variables (e.g. 'y = m * x + b', 'A = B + C').
     """
-    if "=" not in ln or re.search(r"\d", ln):
+    if "=" not in ln:
         return ln
     # Preserve Step header lines unless they have an inline word-formula
     step_prefix = ""
@@ -56,7 +56,7 @@ def _convert_word_only_formula_line(ln: str) -> str:
     if m_step:
         step_prefix = m_step.group(1)
         rest = ln[m_step.end():]
-    if "=" not in rest or rest.count("=") > 1:
+    if "=" not in rest or rest.count("=") > 1 or re.search(r"\d", rest):
         return ln
     lhs, rhs = rest.split("=", 1)
     # Count multi-letter English words (2+ chars) on both sides

@@ -237,11 +237,11 @@ def _clean_math_expression(raw_expr: str) -> str:
     if _check_ast_validity(side_clean):
         return re.sub(r"\s+", " ", side_clean).strip()
     # Normalize implicit multiplication strictly between numbers/parentheses and single-letter algebraic
-    # variables (e.g. '2x' -> '2 * x', '3y^2' -> '3 * y**2', '2(x+1)' -> '2 * (x+1)') without turning
-    # multi-letter unit words like '15 mi/day' or '5 days' into variables.
-    alg_cand = re.sub(r"(?<=\d)([a-zA-Z])\b(?![/a-zA-Z])", r" * \1", side_clean)
+    # variables (e.g. '2x' -> '2 * x', '2x/2' -> '2 * x/2', '3y^2' -> '3 * y**2', '2(x+1)' -> '2 * (x+1)')
+    # without turning multi-letter unit words like '15 mi/day' or '5 days' into variables.
+    alg_cand = re.sub(r"(?<=\d)([a-zA-Z])\b(?![a-zA-Z]|/[a-zA-Z])", r" * \1", side_clean)
     alg_cand = re.sub(r"(?<=\d)\s*\(", r" * (", alg_cand)
-    alg_cand = re.sub(r"\)\s*(?=[0-9(]|[a-zA-Z]\b(?![/a-zA-Z]))", r") * ", alg_cand)
+    alg_cand = re.sub(r"\)\s*(?=[0-9(]|[a-zA-Z]\b(?![a-zA-Z]|/[a-zA-Z]))", r") * ", alg_cand)
     if _check_ast_validity(alg_cand):
         return re.sub(r"\s+", " ", alg_cand).strip()
     # Otherwise strip unit words while preserving operators and numbers
